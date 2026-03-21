@@ -2,131 +2,125 @@ import streamlit as st
 import math
 
 # Page configuration
-st.set_page_config(page_title="Arunachal Water & Fire Tank Calc", page_icon="💧", layout="wide")
+st.set_page_config(page_title="Arunachal Tank Design Pro", page_icon="🏗️", layout="wide")
 
-# Custom CSS for a clean engineering look
 st.markdown("""
     <style>
-    .main { background-color: #f8f9fa; }
-    div[data-testid="stMetricValue"] { font-size: 1.6rem; font-weight: 700; color: #1E3A8A; }
-    .stAlert { border-radius: 10px; }
-    .mt-tag { background-color: #e2e8f0; padding: 2px 8px; border-radius: 4px; font-weight: bold; color: #475569; }
+    .main { background-color: #f4f7f6; }
+    div[data-testid="stMetricValue"] { font-size: 1.8rem; font-weight: 800; color: #2E4053; }
+    .stAlert { border-radius: 12px; border: 1px solid #d1d5db; }
     </style>
     """, unsafe_allow_html=True)
 
-st.title("🚰 Water Storage & Structural Load Calculator")
-st.caption("Compliant with NBC 2016 | Arunachal Pradesh Building Bye-Laws | Seismic Zone V")
+st.title("🛡️ Building Water & Fire Safety System")
+st.caption("Customized for Arunachal Pradesh | Seismic Zone V | NBC 2016 Compliant")
 
-# --- SIDEBAR INPUTS ---
+# --- SIDEBAR: INPUTS ---
 with st.sidebar:
-    st.header("🏢 Project Parameters")
-    project = st.text_input("Project Name", "Capital Complex Project")
+    st.header("📍 Project Parameters")
+    project = st.text_input("Project Name", "Commercial-Residential Mix")
     occupancy = st.selectbox("Occupancy Type", ["Residential", "Office", "Hotel", "Educational"])
-    occupants = st.number_input("Total Occupants", min_value=1, value=30)
     
-    st.subheader("📐 Building Specs")
-    height = st.number_input("Building Height (m)", min_value=0.0, value=14.8)
-    floor_area = st.number_input("Typical Floor Area (sqm)", min_value=0.0, value=350.0)
+    st.subheader("🏢 Building Metrics")
+    occupants = st.number_input("Design Population (Total Users)", min_value=1, value=40)
+    height = st.number_input("Total Height of Building (m)", min_value=0.0, value=15.5)
+    floor_area = st.number_input("Typical Floor Area (sqm)", min_value=0.0, value=400.0)
     
-    st.subheader("🌧️ RWH & Roofing")
-    catchment = st.number_input("Rooftop Catchment Area (sqm)", min_value=0.0, value=200.0)
-    roof_type = st.selectbox("Roof Material", ["CGI Sheet (Eff. 0.9)", "Concrete/RCC (Eff. 0.7)"])
-    rainfall = st.slider("Annual Rainfall (mm)", 1500, 4000, 2500)
+    st.subheader("🌧️ Rainwater Harvesting")
+    catchment = st.number_input("Rooftop Catchment Area (sqm)", min_value=0.0, value=250.0)
+    roof_type = st.selectbox("Roofing Sheet/Material", ["CGI Sheet (Eff. 0.9)", "Concrete (Eff. 0.7)"])
+    rainfall = st.slider("Annual Rainfall (mm)", 1000, 4000, 2500)
 
-# --- CALCULATIONS ---
+# --- ENGINE: CALCULATIONS ---
 
-# 1. Domestic
+# 1. DOMESTIC TANK (Population Based)
 lpcd = {"Residential": 135, "Office": 45, "Hotel": 180, "Educational": 45}[occupancy]
-dom_daily = occupants * lpcd
-dom_total_store = dom_daily * 2 # 48-hour reserve for reliability
+dom_liters = occupants * lpcd * 2  # 2-day reserve for Arunachal hills
+dom_mt = dom_liters / 1000
 
-# 2. Fire Fighting (NBC 2016)
-def get_fire_req(h, area):
+# 2. FIRE TANK (Fixed Static Reserve per NBC)
+def get_fire_specs(h, area):
     if h <= 15:
+        # Low rise
         return (50000, 5000) if area > 250 else (0, 5000)
     elif 15 < h <= 30:
+        # Mid rise
         return (75000, 10000)
-    elif 30 < h <= 45:
+    else:
+        # High rise (>30m)
         return (100000, 20000)
-    return (200000, 20000)
 
-ug_fire, oh_fire = get_fire_req(height, floor_area)
+ug_fire_liters, oh_fire_liters = get_fire_specs(height, floor_area)
+total_fire_liters = ug_fire_liters + oh_fire_liters
+fire_mt = total_fire_liters / 1000
 
-# 3. Rainwater
+# 3. RAINWATER HARVESTING (Mandatory Storage)
 coeff = 0.9 if "CGI" in roof_type else 0.7
 rwh_potential = catchment * (rainfall/1000) * coeff * 1000
-rwh_storage = max((rwh_potential * 0.05), (catchment * 20))
+rwh_liters = max((rwh_potential * 0.05), (catchment * 20))
+rwh_mt = rwh_liters / 1000
 
-# Final Combined Capacities
-total_oh_liters = (dom_total_store * 0.33) + oh_fire
-total_ug_liters = (dom_total_store * 0.67) + ug_fire + rwh_storage
+# --- UI: DASHBOARD ---
 
-# Conversion to MT (1000L = 1 MT)
-total_oh_mt = total_oh_liters / 1000
-total_ug_mt = total_ug_liters / 1000
-fire_total_mt = (ug_fire + oh_fire) / 1000
+st.subheader("📦 Final Tank Capacity Summary")
+c1, c2, c3 = st.columns(3)
 
-# --- DASHBOARD DISPLAY ---
+with c1:
+    st.info("### 🏠 Domestic Tank")
+    st.metric("Volume (L)", f"{math.ceil(dom_liters)} L")
+    st.metric("Weight (MT)", f"{dom_mt:.2f} MT")
+    st.caption("Based on Occupancy x 135 LPCD")
 
-st.subheader("📝 Breakdown of Requirements")
-m1, m2, m3, m4 = st.columns(4)
+with c2:
+    st.error("### 🔥 Fire Safety Tank")
+    st.metric("Volume (L)", f"{math.ceil(total_fire_liters)} L")
+    st.metric("Weight (MT)", f"{fire_mt:.2f} MT")
+    st.caption("Static Reserve per NBC 2016")
 
-with m1:
-    st.metric("Domestic Daily", f"{dom_daily} L")
-    st.caption(f"Reserve: {dom_total_store} L")
-with m2:
-    # SEPARATE FIRE TAG
-    st.metric("Fire Reserve", f"{ug_fire + oh_fire} L", delta="Static Storage", delta_color="inverse")
-    st.markdown(f"Weight: **{fire_total_mt:.2f} MT**")
-with m3:
-    st.metric("RWH Storage", f"{math.ceil(rwh_storage)} L")
-    st.caption("Arunachal Mandatory")
-with m4:
-    st.metric("Annual Harvest", f"{math.ceil(rwh_potential/1000)} m³")
-    st.caption("Potential Savings")
+with c3:
+    st.success("### 🌧️ RWH Tank")
+    st.metric("Volume (L)", f"{math.ceil(rwh_liters)} L")
+    st.metric("Weight (MT)", f"{rwh_mt:.2f} MT")
+    st.caption("Arunachal Bye-Law Compliance")
 
 st.divider()
 
-col_ug, col_oh = st.columns(2)
+# --- STRUCTURAL DIMENSIONS ---
+st.subheader("📐 Suggested Design Dimensions")
+d1, d2 = st.columns(2)
 
-with col_ug:
-    st.error(f"### 🏗️ Underground Tank: {math.ceil(total_ug_liters)} L")
-    st.markdown(f"📊 **Structural Load:** `{total_ug_mt:.2f} Metric Tonnes`")
-    st.write(f"**Includes:** {math.ceil(dom_total_store*0.67)}L Dom + {ug_fire}L Fire + {math.ceil(rwh_storage)}L RWH")
-    
-    # Dimensions
-    ug_depth = 2.5 if total_ug_liters > 50000 else 1.8
-    ug_side = math.sqrt((total_ug_liters/1000)/ug_depth)
-    st.info(f"📐 Size: {ug_side:.2f}m x {ug_side:.2f}m x {ug_depth}m Depth")
+def calc_box(liters, depth):
+    m3 = liters / 1000
+    side = math.sqrt(m3 / depth)
+    return side, side, depth
 
-with col_oh:
-    st.info(f"### 🏛️ Overhead Tank: {math.ceil(total_oh_liters)} L")
-    st.markdown(f"📊 **Structural Load:** `{total_oh_mt:.2f} Metric Tonnes`")
-    st.write(f"**Includes:** {math.ceil(dom_total_store*0.33)}L Dom + {oh_fire}L Fire")
-    
-    # Dimensions
-    oh_side = math.sqrt((total_oh_liters/1000)/1.5)
-    st.success(f"📐 Size: {oh_side:.2f}m x {oh_side:.2f}m x 1.5m Depth")
+with d1:
+    st.markdown("**Separate Domestic Tank (RCC)**")
+    l, w, d = calc_box(dom_liters, 1.8)
+    st.code(f"{l:.2f}m (L) x {w:.2f}m (W) x {d:.2f}m (D)")
+
+with d2:
+    st.markdown("**Separate Fire Tank (Underground RCC)**")
+    if total_fire_liters > 0:
+        l, w, d = calc_box(ug_fire_liters, 2.5)
+        st.code(f"{l:.2f}m (L) x {w:.2f}m (W) x {d:.2f}m (D)")
+    else:
+        st.write("No underground fire tank required for this height.")
 
 st.divider()
 
-# --- REPORT DOWNLOAD ---
-report = f"""
-PROJECT REPORT: {project}
----------------------------------------------
-Occupancy: {occupancy} | Total Users: {occupants}
-Building Height: {height}m | Floor Area: {floor_area}sqm
+# --- TECH REPORT ---
+full_report = f"""
+TECHNICAL WATER CALCULATION REPORT
+PROJECT: {project}
+----------------------------------
+1. DOMESTIC TANK: {math.ceil(dom_liters)} Liters ({dom_mt:.2f} MT)
+2. FIRE TANK:     {math.ceil(total_fire_liters)} Liters ({fire_mt:.2f} MT)
+3. RWH TANK:      {math.ceil(rwh_liters)} Liters ({rwh_mt:.2f} MT)
 
-CAPACITY SUMMARY:
-1. Fire Fighting Reserve: {ug_fire + oh_fire} Liters ({fire_total_mt:.2f} MT)
-2. Domestic Storage (Total): {dom_total_store} Liters ({dom_total_store/1000:.2f} MT)
-3. RWH Minimum Requirement: {math.ceil(rwh_storage)} Liters
-
-FINAL DESIGN TANK CAPACITIES:
-- UNDERGROUND: {math.ceil(total_ug_liters)} Liters ({total_ug_mt:.2f} Metric Tonnes)
-- OVERHEAD:    {math.ceil(total_oh_liters)} Liters ({total_oh_mt:.2f} Metric Tonnes)
-
-Notes: Structural design must account for the {total_oh_mt:.2f} MT dead load on the roof slab.
+*Fire Reserve is calculated based on NBC 2016 Table 7. 
+*MT is Metric Tonnes (Weight).
 """
+st.download_button("📥 Download Official Report", full_report, "Water_Report.txt")
 
-st.download_button("💾 Download Full Tech Report", report, file_name="Tank_Design_Report.txt")
+st.warning("🚨 **Pro-Tip for Arunachal:** Because you have separate tanks, ensure the **Fire Tank** has its own 'Fire Brigade Inlet' connection near the main entrance so the fire truck can pump water into it easily.")
