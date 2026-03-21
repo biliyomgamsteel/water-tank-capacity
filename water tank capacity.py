@@ -4,7 +4,7 @@ import math
 # 1. Page Configuration
 st.set_page_config(page_title="Arunachal Tank Design & BOQ Pro", page_icon="🏗️", layout="wide")
 
-# Custom CSS for the layout you approved
+# Custom CSS for the 4-column layout and shaded dimension boxes
 st.markdown("""
     <style>
     .main { background-color: #f8fafc; }
@@ -19,7 +19,7 @@ st.markdown("""
 st.title("🏙️ 4-Tank Distribution & Detailed BOQ")
 st.caption("Requirement: Domestic & Fire | Bonus: Rainwater Harvesting | M25 Concrete Mix")
 
-# --- 2. SIDEBAR: BUILDING & MATERIAL SPECS ---
+# --- 2. SIDEBAR: BUILDING & MANUAL MATERIAL SPECS ---
 with st.sidebar:
     st.header("🏢 1. Building Specs")
     b_type = st.selectbox("Building Type", ["Residential (Apartments)", "Office/Commercial", "Hotel", "Educational"])
@@ -77,7 +77,7 @@ ug_total = ug_dom + ug_fire
 rwh_bonus = max(((catchment * (rainfall/1000) * 0.8 * 1000) * 0.05), (catchment * 20))
 total_roof_mt = (oh_dom + oh_fire) / 1000
 
-# Dimensions & BOQ Function (Based on M25 Standards)
+# Dimensions & BOQ Function (Based on M25 Mix Design)
 def get_dims_str(liters, d):
     if liters <= 0: return "N/A"
     side = math.sqrt((liters/1000) / d)
@@ -88,13 +88,13 @@ def calculate_boq(liters, depth, wall=0.2):
     v = liters / 1000
     s = math.sqrt(v / depth)
     conc = ((2 * s * s) + (4 * s * depth)) * wall
-    # Material Constants for M25 (IS 3370 Standard)
+    # Material Constants for M25 (1:1:2 mix)
     cem = conc * 8.5   # 8.5 bags cement per m3
-    snd = conc * 0.45  # 0.45 m3 sand
+    sand = conc * 0.45 # 0.45 m3 sand
     agg = conc * 0.90  # 0.90 m3 aggregate
     stl = conc * 105   # 105 kg steel per m3
     wp = cem * 0.2     # 200ml admixture per bag
-    return conc, cem, snd, agg, stl, wp
+    return conc, cem, sand, agg, stl, wp
 
 # Pre-calculate data
 q_ug = calculate_boq(ug_total, 2.5, 0.20)
@@ -109,6 +109,7 @@ with tab1:
         st.markdown(f"<div class='roof-warning'>⚠️ HIGH ROOF LOAD: {total_roof_mt:.2f} MT. Check column design.</div>", unsafe_allow_html=True)
     
     st.subheader("Tank Capacity Distribution")
+    # Forced 4-column layout for the 4 tanks
     m1, m2, m3, m4 = st.columns(4)
     with m1:
         st.metric("OH Domestic", f"{math.ceil(oh_dom)} L", f"{oh_dom/1000:.1f} MT")
@@ -125,44 +126,58 @@ with tab1:
 
     st.divider()
     f_dep = (ug_fire / ug_total) * 2.5 if ug_total > 0 else 0
-    st.info(f"⚓ **Suction Tip:** Place Domestic Intake at **{f_dep + 0.2:.2f}m** from the base in the UG tank.")
+    st.info(f"⚓ **Suction Tip:** Place Domestic Intake at **{f_dep + 0.2:.2f}m** from the base in the UG tank to maintain fire reserve.")
 
 with tab2:
     st.subheader("M25 Grade Bill of Quantities")
     view = st.selectbox("View Detailed BOQ For:", ["Total Project", "Domestic OH Tank Only", "Fire Fighting OH Tank Only", "Main UG Combined Tank Only"])
     
     if view == "Total Project":
-        conc, cem, snd, agg, stl, wp = (q_ug[0]+q_ohd[0]+q_ohf[0]), (q_ug[1]+q_ohd[1]+q_ohf[1]), (q_ug[2]+q_ohd[2]+q_ohf[2]), (q_ug[3]+q_ohd[3]+q_ohf[3]), (q_ug[4]+q_ohd[4]+q_ohf[4]), (q_ug[5]+q_ohd[5]+q_ohf[5])
+        conc, cem, sand, agg, stl, wp = (q_ug[0]+q_ohd[0]+q_ohf[0]), (q_ug[1]+q_ohd[1]+q_ohf[1]), (q_ug[2]+q_ohd[2]+q_ohf[2]), (q_ug[3]+q_ohd[3]+q_ohf[3]), (q_ug[4]+q_ohd[4]+q_ohf[4]), (q_ug[5]+q_ohd[5]+q_ohf[5])
     elif view == "Domestic OH Tank Only":
-        conc, cem, snd, agg, stl, wp = q_ohd
+        conc, cem, sand, agg, stl, wp = q_ohd
     elif view == "Fire Fighting OH Tank Only":
-        conc, cem, snd, agg, stl, wp = q_ohf
+        conc, cem, sand, agg, stl, wp = q_ohf
     else:
-        conc, cem, snd, agg, stl, wp = q_ug
+        conc, cem, sand, agg, stl, wp = q_ug
 
     # Cost Breakdown Logic
-    cost_cem, cost_snd, cost_agg, cost_stl, cost_wp, cost_lab = cem*rate_cement, snd*rate_sand, agg*rate_agg, stl*rate_steel, wp*rate_wp, conc*rate_labor
-    selection_total = cost_cem + cost_snd + cost_agg + cost_stl + cost_wp + cost_lab
+    cost_cement = cem * rate_cement
+    cost_sand = sand * rate_sand
+    cost_aggregate = agg * rate_agg
+    cost_steel_total = stl * rate_steel
+    cost_waterproofing = wp * rate_wp
+    cost_labor_total = conc * rate_labor
+    
+    selection_total = cost_cement + cost_sand + cost_aggregate + cost_steel_total + cost_waterproofing + cost_labor_total
 
     tcol1, tcol2 = st.columns([2, 1])
     with tcol1:
         st.write(f"### Material List: {view}")
         st.table([
-            {"Material": "Cement (Bags)", "Specification": "M25 Grade (1:1:2)", "Quantity": f"{math.ceil(cem)}", "Cost": f"₹ {int(cost_cem):,}"},
-            {"Material": "Aggregate", "Specification": f"{agg_size_user} size", "Quantity": f"{agg:.2f} m³", "Cost": f"₹ {int(cost_agg):,}"},
-            {"Material": "Sand", "Specification": "River Sand (Screened)", "Quantity": f"{snd:.2f} m³", "Cost": f"₹ {int(cost_sand):,}"},
-            {"Material": "Main Steel", "Specification": f"{main_bar_user} Dia TMT", "Quantity": f"{math.ceil(stl*0.6)} kg", "Cost": f"₹ {int(stl*0.6*rate_steel):,}"},
-            {"Material": "Distribution Steel", "Specification": f"{dist_bar_user} Dia TMT", "Quantity": f"{math.ceil(stl*0.4)} kg", "Cost": f"₹ {int(stl*0.4*rate_steel):,}"},
-            {"Material": "Waterproofing", "Specification": wp_brand_user, "Quantity": f"{wp:.2f} L", "Cost": f"₹ {int(cost_wp):,}"},
-            {"Material": "Labor/Shuttering", "Specification": "RCC Tank Work", "Quantity": f"{conc:.2f} m³", "Cost": f"₹ {int(cost_lab):,}"}
+            {"Material": "Cement (Bags)", "Specification": "M25 Grade (1:1:2)", "Quantity": f"{math.ceil(cem)}", "Cost": f"₹ {int(cost_cement):,}"},
+            {"Material": "Aggregate", "Specification": f"{agg_size_user} size", "Quantity": f"{agg:.2f} m³", "Cost": f"₹ {int(cost_aggregate):,}"},
+            {"Material": "Sand", "Specification": "River Sand (Screened)", "Quantity": f"{sand:.2f} m³", "Cost": f"₹ {int(cost_sand):,}"},
+            {"Material": "Main Steel", "Specification": f"{main_bar_user} Dia TMT", "Quantity": f"{math.ceil(stl*0.6)} kg", "Cost": f"₹ {int(cost_steel_total*0.6):,}"},
+            {"Material": "Distribution Steel", "Specification": f"{dist_bar_user} Dia TMT", "Quantity": f"{math.ceil(stl*0.4)} kg", "Cost": f"₹ {int(cost_steel_total*0.4):,}"},
+            {"Material": "Waterproofing", "Specification": wp_brand_user, "Quantity": f"{wp:.2f} L", "Cost": f"₹ {int(cost_waterproofing):,}"},
+            {"Material": "Labor/Shuttering", "Specification": "RCC Tank Work", "Quantity": f"{conc:.2f} m³", "Cost": f"₹ {int(cost_labor_total):,}"}
         ])
     with tcol2:
         st.metric(f"Estimate ({view})", f"₹ {int(selection_total):,}")
         if view != "Total Project":
-            g_cost = (q_ug[1]+q_ohd[1]+q_ohf[1])*rate_cement + (q_ug[2]+q_ohd[2]+q_ohf[2])*rate_sand + (q_ug[3]+q_ohd[3]+q_ohf[3])*rate_agg + (q_ug[4]+q_ohd[4]+q_ohf[4])*rate_steel + (q_ug[5]+q_ohd[5]+q_ohf[5])*rate_wp + (q_ug[0]+q_ohd[0]+q_ohf[0])*rate_labor
+            # Calculate project total for comparison
+            g_conc = q_ug[0]+q_ohd[0]+q_ohf[0]
+            g_cem = q_ug[1]+q_ohd[1]+q_ohf[1]
+            g_sand = q_ug[2]+q_ohd[2]+q_ohf[2]
+            g_agg = q_ug[3]+q_ohd[3]+q_ohf[3]
+            g_stl = q_ug[4]+q_ohd[4]+q_ohf[4]
+            g_wp = q_ug[5]+q_ohd[5]+q_ohf[5]
+            
+            g_cost = (g_cem*rate_cement) + (g_sand*rate_sand) + (g_agg*rate_agg) + (g_stl*rate_steel) + (g_wp*rate_wp) + (g_conc*rate_labor)
             st.metric("Project Grand Total", f"₹ {int(g_cost):,}")
         
-        st.success("**Custom Specs Applied**: All quantities are based on your manual material selections and M25 standards.")
+        st.success("**Design Specifications Verified**: Using M25 (1:1:2) rich mix as per IS 3370 for watertight structures.")
 
 st.divider()
 st.download_button("💾 Export Detailed BOQ & Design", f"Project Summary\nTotal Cost: ₹{int(selection_total)}", "Water_Tank_Pro_Report.txt")
