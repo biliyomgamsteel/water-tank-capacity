@@ -97,4 +97,96 @@ def calculate_boq(liters, depth, wall=0.2):
     agg = conc * 0.90
     stl = conc * 105
     wp = cem * 0.2 # 200ml per bag of cement
-    return conc, cem, snd,
+    return conc, cem, snd, agg, stl, wp
+
+# Calculate all data points for display
+q_ug = calculate_boq(ug_total, 2.5, 0.20)
+q_ohd = calculate_boq(oh_dom, 1.5, 0.15)
+q_ohf = calculate_boq(oh_fire, 1.5, 0.15)
+
+# --- 4. UI: TABS ---
+tab1, tab2 = st.tabs(["📊 Capacity, Weight & Size", "💰 Detailed BOQ & Costing"])
+
+with tab1:
+    if total_roof_mt > 15:
+        st.markdown(f"<div class='roof-warning'>⚠️ HIGH ROOF LOAD: {total_roof_mt:.2f} MT. Columns require Seismic Detailing.</div>", unsafe_allow_html=True)
+    
+    st.subheader("Tank Capacity Distribution")
+    m1, m2, m3, m4 = st.columns(4)
+    with m1:
+        st.metric("OH Domestic", f"{math.ceil(oh_dom)} L", f"{oh_dom/1000:.1f} MT")
+        st.markdown(f"<div class='dim-text'>{get_dims(oh_dom, 1.5)}</div>", unsafe_allow_html=True)
+    with m2:
+        st.metric("OH Fire", f"{math.ceil(oh_fire)} L", f"{oh_fire/1000:.1f} MT")
+        st.markdown(f"<div class='dim-text'>{get_dims(oh_fire, 1.5)}</div>", unsafe_allow_html=True)
+    with m3:
+        st.metric("UG Combined", f"{math.ceil(ug_total)} L", f"{ug_total/1000:.1f} MT")
+        st.markdown(f"<div class='dim-text'>{get_dims(ug_total, 2.5)}</div>", unsafe_allow_html=True)
+    with m4:
+        st.metric("Bonus: RWH", f"{math.ceil(rwh_bonus)} L", f"{rwh_bonus/1000:.1f} MT")
+        st.markdown(f"<div class='dim-text'>Portable PVC Tank</div>", unsafe_allow_html=True)
+
+    st.divider()
+    f_dep = (ug_fire / ug_total) * 2.5 if ug_total > 0 else 0
+    st.info(f"⚓ **Suction Tip:** Set Domestic Intake at **{f_dep + 0.2:.2f}m** from the base in the UG tank to preserve fire storage.")
+
+with tab2:
+    st.subheader("M25 Detailed Bill of Quantities")
+    view = st.selectbox("View BOQ For:", ["Total Project", "Domestic OH Tank Only", "Fire Fighting OH Tank Only", "Main UG Combined Tank Only"])
+    
+    if view == "Total Project":
+        conc, cem, snd, agg, stl, wp = (q_ug[0]+q_ohd[0]+q_ohf[0]), (q_ug[1]+q_ohd[1]+q_ohf[1]), (q_ug[2]+q_ohd[2]+q_ohf[2]), (q_ug[3]+q_ohd[3]+q_ohf[3]), (q_ug[4]+q_ohd[4]+q_ohf[4]), (q_ug[5]+q_ohd[5]+q_ohf[5])
+    elif view == "Domestic OH Tank Only":
+        conc, cem, snd, agg, stl, wp = q_ohd
+    elif view == "Fire Fighting OH Tank Only":
+        conc, cem, snd, agg, stl, wp = q_ohf
+    else:
+        conc, cem, snd, agg, stl, wp = q_ug
+
+    # Cost Breakdown
+    cost_cem, cost_snd, cost_agg, cost_stl, cost_wp, cost_lab = cem*rate_cement, snd*rate_sand, agg*rate_agg, stl*rate_steel, wp*rate_wp, conc*rate_labor
+    total_sec = cost_cem + cost_snd + cost_agg + cost_stl + cost_wp + cost_lab
+
+    tcol1, tcol2 = st.columns([2, 1])
+    with tcol1:
+        st.write(f"### Materials: {view}")
+        st.table({
+            "Material": [
+                "Cement (Bags)", 
+                f"Aggregate ({agg_size})", 
+                "Sand (m³)", 
+                f"Steel: {main_bar_dia} (Main)", 
+                f"Steel: {dist_bar_dia} (Dist)", 
+                f"Waterproofing ({wp_agent})", 
+                "Labor & Shuttering"
+            ],
+            "Quantity": [
+                f"{math.ceil(cem)}", 
+                f"{agg:.2f} m³", 
+                f"{snd:.2f} m³", 
+                f"{math.ceil(stl*0.6)} kg", 
+                f"{math.ceil(stl*0.4)} kg", 
+                f"{wp:.2f} L", 
+                f"{conc:.2f} m³"
+            ],
+            "Estimate (₹)": [
+                f"{int(cost_cem):,}", 
+                f"{int(cost_agg):,}", 
+                f"{int(cost_snd):,}", 
+                f"{int(cost_stl*0.6):,}", 
+                f"{int(cost_stl*0.4):,}", 
+                f"{int(cost_wp):,}", 
+                f"{int(cost_lab):,}"
+            ]
+        })
+    with tcol2:
+        st.metric(f"Estimate ({view})", f"₹ {int(total_sec):,}")
+        if view != "Total Project":
+            # Calculate full project cost for comparison
+            g_cost = (q_ug[1]+q_ohd[1]+q_ohf[1])*rate_cement + (q_ug[2]+q_ohd[2]+q_ohf[2])*rate_sand + (q_ug[3]+q_ohd[3]+q_ohf[3])*rate_agg + (q_ug[4]+q_ohd[4]+q_ohf[4])*rate_steel + (q_ug[5]+q_ohd[5]+q_ohf[5])*rate_wp + (q_ug[0]+q_ohd[0]+q_ohf[0])*rate_labor
+            st.metric("Project Grand Total", f"₹ {int(g_cost):,}")
+        
+        st.success("**M25 Mix (1:1:2)**: Quantities include 8.5 bags of cement per cubic meter to ensure water-tightness.")
+
+st.divider()
+st.download_button("💾 Export Detailed BOQ & Design", f"Project Summary\nTotal Cost: ₹{int(total_sec)}", "Detailed_Design_Report.txt")
