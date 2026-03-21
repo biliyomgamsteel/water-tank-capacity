@@ -19,26 +19,25 @@ st.caption("Requirement: Domestic & Fire | Bonus: Rainwater Harvesting (Arunacha
 
 # --- 2. SIDEBAR INPUTS ---
 with st.sidebar:
-    st.header("🏢 Building Specs")
+    st.header("🏢 1. Building Specs")
     b_type = st.selectbox("Building Type", ["Residential (Apartments)", "Office/Commercial", "Hotel", "Educational"])
     occupants = st.number_input("Total Population", min_value=1, value=60)
     height = st.number_input("Building Height (m)", min_value=0.0, value=16.0)
     floor_area = st.number_input("Typical Floor Area (sqm)", min_value=0.0, value=400.0)
     
-    st.header("🌧️ Rainwater (Bonus)")
+    st.header("🌧️ 2. Rainwater (Bonus)")
     catchment = st.number_input("Rooftop Area (sqm)", min_value=0.0, value=250.0)
     rainfall = st.slider("Annual Rainfall (mm)", 1000, 4000, 2500)
 
-    st.header("💰 Market Rates (₹)")
+    st.header("💰 3. Market Rates (₹)")
     rate_cement = st.number_input("Cement (Bag)", value=550)
     rate_sand = st.number_input("Sand (m³)", value=1800)
     rate_agg = st.number_input("Aggregate (m³)", value=2200)
     rate_steel = st.number_input("Steel (kg)", value=78)
     rate_labor = st.number_input("Labor (m³)", value=4500)
+    rate_pipe = st.number_input("Pipe Work (per meter)", value=850)
 
-# --- 3. ALL CALCULATIONS (Done upfront for stability) ---
-
-# Core Capacities
+# --- 3. CALCULATIONS ---
 lpcd = {"Residential (Apartments)": 135, "Office/Commercial": 45, "Hotel": 180, "Educational": 45}[b_type]
 total_dom = occupants * lpcd * 2 
 
@@ -50,7 +49,6 @@ def get_fire(h, area):
 min_ug_fire, min_oh_fire = get_fire(height, floor_area)
 total_fire = min_ug_fire + min_oh_fire
 
-# Input Allocation
 st.subheader("⚙️ Capacity Allocation")
 col_in1, col_in2 = st.columns(2)
 with col_in1:
@@ -77,12 +75,11 @@ def calc_materials(liters, depth, wall=0.2):
     conc = ((2 * s * s) + (4 * s * depth)) * wall
     return conc, conc*8.5, conc*0.45, conc*0.9, conc*105
 
-# Process all material data
 q_ug = calc_materials(ug_total, 2.5, 0.20)
 q_ohd = calc_materials(oh_dom, 1.5, 0.15)
 q_ohf = calc_materials(oh_fire, 1.5, 0.15)
 
-# --- 4. UI: TABS ---
+# --- 4. UI: MAIN TABS ---
 tab1, tab2 = st.tabs(["📊 Capacity, Weight & Size", "💰 BOQ & Cost Estimation"])
 
 with tab1:
@@ -90,9 +87,7 @@ with tab1:
         st.markdown(f"<div class='roof-warning'>⚠️ HIGH ROOF LOAD: {total_roof_mt:.2f} MT. Columns require Seismic Detailing.</div>", unsafe_allow_html=True)
     
     st.subheader("Project Capacity Distribution")
-    # Forced 4-column layout
     m1, m2, m3, m4 = st.columns(4)
-    
     with m1:
         st.metric("OH Domestic", f"{math.ceil(oh_dom)} L", f"{oh_dom/1000:.1f} MT")
         st.markdown(f"<div class='dim-text'>{get_dims(oh_dom, 1.5)}</div>", unsafe_allow_html=True)
@@ -112,23 +107,26 @@ with tab1:
 
 with tab2:
     st.subheader("BOQ Material Breakdown")
-    # Dropdown to select calculation view
     view = st.selectbox("View BOQ For:", ["Total Project", "Domestic OH Tank Only", "Fire Fighting OH Tank Only", "Main UG Combined Tank Only"])
     
+    # Logic switch
     if view == "Total Project":
         c, cem, snd, agg, stl = (q_ug[0]+q_ohd[0]+q_ohf[0]), (q_ug[1]+q_ohd[1]+q_ohf[1]), (q_ug[2]+q_ohd[2]+q_ohf[2]), (q_ug[3]+q_ohd[3]+q_ohf[3]), (q_ug[4]+q_ohd[4]+q_ohf[4])
+        pipe_m = height * 3 # Inlet, Outlet, and Overflow for the building height
     elif view == "Domestic OH Tank Only":
         c, cem, snd, agg, stl = q_ohd
-    elif view_mode == "Fire Fighting OH Tank Only": # Fixed logic
+        pipe_m = height 
+    elif view == "Fire Fighting OH Tank Only":
         c, cem, snd, agg, stl = q_ohf
-    else:
+        pipe_m = height
+    else: # UG Tank
         c, cem, snd, agg, stl = q_ug
+        pipe_m = 10 # Estimated local piping
 
-    # Cost Calcs
     cost_data = {
-        "Material": ["Cement (Bags)", "Sand (m³)", "Aggregate (m³)", "Steel (kg)", "Labor/Shuttering"],
-        "Quantity": [f"{math.ceil(cem)}", f"{snd:.2f}", f"{agg:.2f}", f"{math.ceil(stl)}", f"{c:.2f} m³"],
-        "Cost (₹)": [f"{int(cem*rate_cement):,}", f"{int(snd*rate_sand):,}", f"{int(agg*rate_agg):,}", f"{int(stl*rate_steel):,}", f"{int(c*rate_labor):,}"]
+        "Material": ["Cement (Bags)", "Sand (m³)", "Aggregate (m³)", "Steel (kg)", "Labor/Shuttering", "Plumbing/Pipes (m)"],
+        "Quantity": [f"{math.ceil(cem)}", f"{snd:.2f}", f"{agg:.2f}", f"{math.ceil(stl)}", f"{c:.2f} m³", f"{pipe_m:.1f} m"],
+        "Cost (₹)": [f"{int(cem*rate_cement):,}", f"{int(snd*rate_sand):,}", f"{int(agg*rate_agg):,}", f"{int(stl*rate_steel):,}", f"{int(c*rate_labor):,}", f"{int(pipe_m*rate_pipe):,}"]
     }
     
     col_t1, col_t2 = st.columns([2, 1])
@@ -136,11 +134,11 @@ with tab2:
         st.write(f"### Materials: {view}")
         st.table(cost_data)
     with col_t2:
-        sel_total = (cem*rate_cement) + (snd*rate_sand) + (agg*rate_agg) + (stl*rate_steel) + (c*rate_labor)
+        sel_total = (cem*rate_cement) + (snd*rate_sand) + (agg*rate_agg) + (stl*rate_steel) + (c*rate_labor) + (pipe_m*rate_pipe)
         st.metric(f"{view} Cost", f"₹ {int(sel_total):,}")
         if view != "Total Project":
-            grand = (q_ug[1]+q_ohd[1]+q_ohf[1])*rate_cement + (q_ug[2]+q_ohd[2]+q_ohf[2])*rate_sand + (q_ug[3]+q_ohd[3]+q_ohf[3])*rate_agg + (q_ug[4]+q_ohd[4]+q_ohf[4])*rate_steel + (q_ug[0]+q_ohd[0]+q_ohf[0])*rate_labor
-            st.metric("Grand Total (All Tanks)", f"₹ {int(grand):,}")
+            g_total = (q_ug[1]+q_ohd[1]+q_ohf[1])*rate_cement + (q_ug[2]+q_ohd[2]+q_ohf[2])*rate_sand + (q_ug[3]+q_ohd[3]+q_ohf[3])*rate_agg + (q_ug[4]+q_ohd[4]+q_ohf[4])*rate_steel + (q_ug[0]+q_ohd[0]+q_ohf[0])*rate_labor + (height*3*rate_pipe)
+            st.metric("Grand Total (All)", f"₹ {int(g_total):,}")
 
 st.divider()
-st.download_button("💾 Download Full Tech Report", f"Total Project Cost: ₹{int((q_ug[1]+q_ohd[1]+q_ohf[1])*rate_cement + (q_ug[2]+q_ohd[2]+q_ohf[2])*rate_sand + (q_ug[3]+q_ohd[3]+q_ohf[3])*rate_agg + (q_ug[4]+q_ohd[4]+q_ohf[4])*rate_steel + (q_ug[0]+q_ohd[0]+q_ohf[0])*rate_labor)}", "Tank_Design_Report.txt")
+st.download_button("💾 Download Report", f"Project Summary\nTotal Cost: ₹{int(sel_total)}", "Report.txt")
