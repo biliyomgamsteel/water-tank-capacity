@@ -4,7 +4,7 @@ import math
 # 1. Page Configuration
 st.set_page_config(page_title="Arunachal Tank Design & BOQ Pro", page_icon="🏗️", layout="wide")
 
-# Professional UI Styling - Preserving your approved layout
+# Professional UI Styling
 st.markdown("""
     <style>
     .main { background-color: #f8fafc; }
@@ -12,14 +12,13 @@ st.markdown("""
     .stNumberInput { margin-bottom: 2px; }
     .dim-text { font-size: 0.8rem; color: #475569; font-weight: bold; background: #f1f5f9; padding: 5px; border-radius: 4px; border: 1px solid #cbd5e1; display: inline-block; width: 100%; text-align: center; }
     .roof-warning { color: #b91c1c; font-weight: bold; background-color: #fee2e2; padding: 10px; border-radius: 8px; border: 1px solid #f87171; margin-bottom: 15px; }
-    .m25-label { color: #059669; font-weight: bold; font-size: 0.9rem; margin-bottom: 10px; display: block; border-bottom: 1px solid #059669; padding-bottom: 5px; }
     </style>
     """, unsafe_allow_html=True)
 
 st.title("🏙️ 4-Tank Distribution & Detailed BOQ")
 st.caption("Requirement: Domestic & Fire | Bonus: Rainwater Harvesting | M25 Concrete Mix")
 
-# --- 2. SIDEBAR: BUILDING & NEW MANUAL MATERIAL SELECTORS ---
+# --- 2. SIDEBAR: PROJECT SPECS & MARKET RATES ONLY ---
 with st.sidebar:
     st.header("🏢 1. Building Specs")
     b_type = st.selectbox("Building Type", ["Residential (Apartments)", "Office/Commercial", "Hotel", "Educational"])
@@ -27,20 +26,11 @@ with st.sidebar:
     height = st.number_input("Building Height (m)", min_value=0.0, value=16.0)
     floor_area = st.number_input("Typical Floor Area (sqm)", min_value=0.0, value=400.0)
     
-    st.header("🌧️ 2. Rainwater Potential (Bonus)")
+    st.header("🌧️ 2. Rainwater Potential")
     catchment = st.number_input("Rooftop Catchment Area (sqm)", min_value=0.0, value=250.0)
     rainfall = st.slider("Annual Rainfall (mm)", 1000, 4000, 2500)
 
-    st.header("🏗️ 3. Material Specifications")
-    st.markdown("<span class='m25-label'>RCC Mix Design: M25 (1:1:2 Ratio)</span>", unsafe_allow_html=True)
-    
-    # --- THESE ARE THE NEW MANUAL SELECTORS YOU REQUESTED ---
-    sel_agg_size = st.selectbox("Choose Aggregate Size", ["20 mm", "12 mm", "10 mm", "Mixed 20/10 mm"])
-    sel_main_steel = st.selectbox("Choose Main Steel Dia", ["10 mm", "12 mm", "16 mm", "20 mm"], index=1)
-    sel_dist_steel = st.selectbox("Choose Distribution Steel Dia", ["8 mm", "10 mm", "12 mm"], index=1)
-    sel_wp_agent = st.selectbox("Choose Waterproofing Agent", ["Dr. Fixit LW+", "Fosroc Conplast", "Sika Plastocrete"])
-
-    st.header("💰 4. Market Rates (₹)")
+    st.header("💰 3. Market Rates (₹)")
     rate_cement = st.number_input("Cement (per Bag)", value=550)
     rate_sand = st.number_input("Sand (per m³)", value=1800)
     rate_agg = st.number_input("Aggregate (per m³)", value=2200)
@@ -75,24 +65,22 @@ ug_total = ug_dom + ug_fire
 rwh_bonus = max(((catchment * (rainfall/1000) * 0.8 * 1000) * 0.05), (catchment * 20))
 total_roof_mt = (oh_dom + oh_fire) / 1000
 
-# Dimensions Function
 def get_dims(liters, d):
     if liters <= 0: return "N/A"
     side = math.sqrt((liters/1000) / d)
     return f"{side:.2f}m x {side:.2f}m x {d}m"
 
-# BOQ Engine (M25 Logic: 8.5 bags cement/m3)
 def calculate_boq(liters, depth, wall=0.2):
     if liters <= 0: return 0.0, 0.0, 0.0, 0.0, 0.0, 0.0
     v = liters / 1000
     s = math.sqrt(v / depth)
     conc = ((2 * s * s) + (4 * s * depth)) * wall
     cem = conc * 8.5
-    snd = conc * 0.45
+    sand = conc * 0.45
     agg = conc * 0.90
     stl = conc * 105
     wp = cem * 0.2
-    return conc, cem, snd, agg, stl, wp
+    return conc, cem, sand, agg, stl, wp
 
 q_ug = calculate_boq(ug_total, 2.5, 0.20)
 q_ohd = calculate_boq(oh_dom, 1.5, 0.15)
@@ -103,7 +91,7 @@ tab1, tab2 = st.tabs(["📊 Capacity, Weight & Size", "💰 Detailed BOQ & Costi
 
 with tab1:
     if total_roof_mt > 15:
-        st.markdown(f"<div class='roof-warning'>⚠️ HIGH ROOF LOAD: {total_roof_mt:.2f} MT. Columns require heavy reinforcement.</div>", unsafe_allow_html=True)
+        st.markdown(f"<div class='roof-warning'>⚠️ HIGH ROOF LOAD: {total_roof_mt:.2f} MT. Check structural joints.</div>", unsafe_allow_html=True)
     
     st.subheader("Final Capacities & Dimensions")
     m1, m2, m3, m4 = st.columns(4)
@@ -120,12 +108,24 @@ with tab1:
         st.metric("Bonus: RWH", f"{math.ceil(rwh_bonus)} L", f"{rwh_bonus/1000:.1f} MT")
         st.markdown(f"<div class='dim-text'>Portable PVC Tank</div>", unsafe_allow_html=True)
 
-    st.divider()
-    f_dep = (ug_fire / ug_total) * 2.5 if ug_total > 0 else 0
-    st.info(f"⚓ **Suction Tip:** Place Domestic Intake at **{f_dep + 0.2:.2f}m** from the base in the UG tank.")
-
 with tab2:
     st.subheader("M25 Grade Bill of Quantities")
+    
+    # --- THESE ARE THE SELECTORS, NOW MOVED DIRECTLY TO THE MAIN PAGE ---
+    st.markdown("#### 🛠️ Step 1: Manual Material Selection")
+    sel_col1, sel_col2, sel_col3, sel_col4 = st.columns(4)
+    with sel_col1:
+        sel_agg_size = st.selectbox("Aggregate Size", ["20 mm", "12 mm", "10 mm", "Mixed 20/10 mm"])
+    with sel_col2:
+        sel_main_steel = st.selectbox("Main Steel Dia", ["10 mm", "12 mm", "16 mm", "20 mm"], index=1)
+    with sel_col3:
+        sel_dist_steel = st.selectbox("Dist. Steel Dia", ["8 mm", "10 mm", "12 mm"], index=1)
+    with sel_col4:
+        sel_wp_agent = st.selectbox("Waterproofing Brand", ["Dr. Fixit LW+", "Fosroc", "Sika Plastocrete"])
+    
+    st.markdown("---")
+    
+    st.markdown("#### 📊 Step 2: BOQ View")
     view = st.selectbox("View Detailed BOQ For:", ["Total Project", "Domestic OH Tank Only", "Fire Fighting OH Tank Only", "Main UG Combined Tank Only"])
     
     if view == "Total Project":
@@ -137,7 +137,6 @@ with tab2:
     else:
         conc, cem, sand, agg, stl, wp = q_ug
 
-    # Cost Breakdown Fixed Logic
     cost_cement = cem * rate_cement
     cost_sand = sand * rate_sand
     cost_aggregate = agg * rate_agg
@@ -148,7 +147,6 @@ with tab2:
 
     tcol1, tcol2 = st.columns([2, 1])
     with tcol1:
-        st.write(f"### Material List: {view}")
         st.table([
             {"Material": "Cement (Bags)", "Specification": "M25 Grade (1:1:2)", "Quantity": f"{math.ceil(cem)}", "Cost": f"₹ {int(cost_cement):,}"},
             {"Material": "Aggregate", "Specification": f"{sel_agg_size} size", "Quantity": f"{agg:.2f} m³", "Cost": f"₹ {int(cost_aggregate):,}"},
@@ -160,9 +158,7 @@ with tab2:
         ])
     with tcol2:
         st.metric(f"Estimate ({view})", f"₹ {int(selection_total):,}")
-        if view != "Total Project":
-            g_cost = (q_ug[1]+q_ohd[1]+q_ohf[1])*rate_cement + (q_ug[2]+q_ohd[2]+q_ohf[2])*rate_sand + (q_ug[3]+q_ohd[3]+q_ohf[3])*rate_agg + (q_ug[4]+q_ohd[4]+q_ohf[4])*rate_steel + (q_ug[5]+q_ohd[5]+q_ohf[5])*rate_wp + (q_ug[0]+q_ohd[0]+q_ohf[0])*rate_labor
-            st.metric("Project Grand Total", f"₹ {int(g_cost):,}")
+        st.success("**Dynamic Table**: Try changing the dropdown menus above to update the material specifications instantly!")
 
 st.divider()
-st.download_button("💾 Export Detailed BOQ", f"Project Summary\nTotal Cost: ₹{int(selection_total)}", "Water_Tank_Pro_Report.txt")
+st.download_button("💾 Export Detailed BOQ & Design", f"Project Summary\nTotal Cost: ₹{int(selection_total)}", "Water_Tank_Pro_Report.txt")
