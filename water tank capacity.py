@@ -4,14 +4,15 @@ import math
 # Page configuration
 st.set_page_config(page_title="Arunachal Tank Design & BOQ Pro", page_icon="🏗️", layout="wide")
 
-# Custom CSS for a professional engineering dashboard
+# Custom CSS - simplified for better compatibility
 st.markdown("""
     <style>
     .main { background-color: #f8fafc; }
-    div[data-testid="stMetricValue"] { font-size: 1.6rem; font-weight: 800; color: #1e3a8a; }
+    div[data-testid="stMetricValue"] { font-size: 1.7rem; font-weight: 800; color: #1e3a8a; }
     .stNumberInput { margin-bottom: 5px; }
-    .boq-box { background-color: #ffffff; padding: 20px; border-radius: 12px; border-left: 5px solid #10b981; box-shadow: 0 4px 6px rgba(0,0,0,0.05); }
-    .roof-warning { color: #b91c1c; font-weight: bold; background-color: #fee2e2; padding: 10px; border-radius: 8px; border: 1px solid #f87171; margin-bottom: 20px; }
+    /* Native looking box for BOQ */
+    .stTable { background-color: #ffffff; border-radius: 10px; }
+    .roof-warning { color: #b91c1c; font-weight: bold; background-color: #fee2e2; padding: 15px; border-radius: 8px; border: 1px solid #f87171; margin-bottom: 20px; }
     </style>
     """, unsafe_allow_html=True)
 
@@ -55,12 +56,10 @@ total_fire_req = min_ug_fire + min_oh_fire
 st.subheader("⚙️ Manual Tank Capacity Allocation")
 c_in1, c_in2 = st.columns(2)
 with c_in1:
-    st.markdown("**Domestic Overhead (Roof)**")
-    oh_dom_liters = st.number_input(f"Enter Liters (Max: {total_dom_req}L)", min_value=2000, max_value=int(total_dom_req), value=int(total_dom_req*0.4), step=500)
+    oh_dom_liters = st.number_input(f"Domestic Overhead (Max: {total_dom_req}L)", min_value=2000, max_value=int(total_dom_req), value=int(total_dom_req*0.4), step=500)
     ug_dom_liters = total_dom_req - oh_dom_liters
 with c_in2:
-    st.markdown("**Fire Fighting Overhead (Roof)**")
-    oh_fire_liters = st.number_input(f"Enter Liters (Min: {min_oh_fire}L)", min_value=int(min_oh_fire), max_value=int(total_fire_req), value=int(min_oh_fire), step=1000)
+    oh_fire_liters = st.number_input(f"Fire Fighting Overhead (Min: {min_oh_fire}L)", min_value=int(min_oh_fire), max_value=int(total_fire_req), value=int(min_oh_fire), step=1000)
     ug_fire_liters = total_fire_req - oh_fire_liters
 
 ug_combined_liters = ug_dom_liters + ug_fire_liters
@@ -69,39 +68,36 @@ total_roof_mt = (oh_dom_liters + oh_fire_liters) / 1000
 
 # --- ENGINE: BOQ CALCULATIONS (IS 3370 Standard) ---
 def calculate_boq(liters, depth, wall_thickness=0.2):
-    if liters <= 0: return 0, 0, 0, 0, 0
+    if liters <= 0: return 0.0, 0.0, 0.0, 0.0, 0.0
     vol_m3 = liters / 1000
     side = math.sqrt(vol_m3 / depth)
-    # Area calculation for RCC: Base + 4 Walls + Roof Slab
+    # RCC Volume: Base + Roof + 4 Walls
     area_base_roof = 2 * (side * side)
     area_walls = 4 * (side * depth)
     total_conc_vol = (area_base_roof + area_walls) * wall_thickness
     
-    # Material Coefficients for M25 Grade (1:1:2)
-    cement_bags = total_conc_vol * 8.5 # bags per m3
+    cement_bags = total_conc_vol * 8.5 
     sand_m3 = total_conc_vol * 0.45
     agg_m3 = total_conc_vol * 0.90
-    steel_kg = total_conc_vol * 105 # 105kg per m3 for high seismic reinforcement
+    steel_kg = total_conc_vol * 105 
     return total_conc_vol, cement_bags, sand_m3, agg_m3, steel_kg
 
-# Concrete volumes for each RCC tank
 ug_conc, ug_cem, ug_sand, ug_agg, ug_steel = calculate_boq(ug_combined_liters, 2.5, 0.20)
 oh_dom_conc, oh_dom_cem, oh_dom_sand, oh_dom_agg, oh_dom_steel = calculate_boq(oh_dom_liters, 1.5, 0.15)
 oh_fire_conc, oh_fire_cem, oh_fire_sand, oh_fire_agg, oh_fire_steel = calculate_boq(oh_fire_liters, 1.5, 0.15)
 
-# Summarizing Totals
 total_cement = ug_cem + oh_dom_cem + oh_fire_cem
 total_sand = ug_sand + oh_dom_sand + oh_fire_sand
 total_agg = ug_agg + oh_dom_agg + oh_fire_agg
 total_steel = ug_steel + oh_dom_steel + oh_fire_steel
 total_conc_vol = ug_conc + oh_dom_conc + oh_fire_conc
 
-# --- UI: DASHBOARD TABS ---
+# --- UI: FINAL DASHBOARD TABS ---
 tab1, tab2 = st.tabs(["📊 Capacity & Weight", "💰 BOQ & Cost Estimation"])
 
 with tab1:
     if total_roof_mt > 15:
-        st.markdown(f"<div class='roof-warning'>⚠️ HIGH ROOF LOAD: {total_roof_mt:.2f} MT. Requires M30 Concrete & Seismic Detailing.</div>", unsafe_allow_html=True)
+        st.markdown(f"<div class='roof-warning'>⚠️ HIGH ROOF LOAD: {total_roof_mt:.2f} MT. Requires heavy column reinforcement.</div>", unsafe_allow_html=True)
     
     st.subheader("Overhead (Roof) Tanks")
     colA, colB = st.columns(2)
@@ -118,7 +114,38 @@ with tab1:
     st.divider()
     st.subheader("⚓ Combined UG Tank: Dual Suction Guide")
     fire_depth = (ug_fire_liters / ug_combined_liters) * 2.5 if ug_combined_liters > 0 else 0
-    st.info(f"Place Domestic Pump Suction Pipe at **{fire_depth + 0.2:.2f}m** from the base to protect the Fire Reserve.")
+    st.info(f"Place Domestic Pump Suction Pipe at **{fire_depth + 0.2:.2f}m** from the base.")
 
 with tab2:
     st.subheader("Bill of Quantities (RCC M25 Grade)")
+    
+    # Material Cost Calculations
+    cost_cem = total_cement * rate_cement
+    cost_sand = total_sand * rate_sand
+    cost_agg = total_agg * rate_aggregate
+    cost_steel = total_steel * rate_steel
+    cost_lab = total_conc_vol * rate_labor
+    grand_total = cost_cem + cost_sand + cost_agg + cost_steel + cost_lab
+
+    col_table, col_summary = st.columns([2, 1])
+    
+    with col_table:
+        st.write("### 🧱 Material Breakdown")
+        boq_data = {
+            "Material": ["Cement (Bags)", "Sand (m³)", "Aggregate (m³)", "Steel (kg)", "Labor & Shuttering"],
+            "Quantity": [f"{math.ceil(total_cement)}", f"{total_sand:.2f}", f"{total_agg:.2f}", f"{math.ceil(total_steel)}", f"{total_conc_vol:.2f} m³"],
+            "Estimated Cost (₹)": [f"{int(cost_cem):,}", f"{int(cost_sand):,}", f"{int(cost_agg):,}", f"{int(cost_steel):,}", f"{int(cost_lab):,}"]
+        }
+        st.table(boq_data)
+
+    with col_summary:
+        st.metric("Total Project Cost", f"₹ {math.ceil(grand_total):,}")
+        st.divider()
+        st.write("**Quick Dimensions:**")
+        st.caption(f"Main UG: {math.sqrt((ug_combined_liters/1000)/2.5):.2f}m x {math.sqrt((ug_combined_liters/1000)/2.5):.2f}m")
+        st.caption(f"Total Concrete: {total_conc_vol:.2f} m³")
+
+st.divider()
+st.download_button("💾 Download Full BOQ & Design Report", 
+                   f"BOQ Report\nTotal Cost: ₹{math.ceil(grand_total)}\nConcrete: {total_conc_vol:.2f}m3", 
+                   "Full_Project_Report.txt")
