@@ -4,13 +4,14 @@ import math
 # Page configuration
 st.set_page_config(page_title="Arunachal Tank Design & BOQ Pro", page_icon="🏗️", layout="wide")
 
-# Custom CSS to match the previous version exactly
+# Custom CSS
 st.markdown("""
     <style>
     .main { background-color: #f8fafc; }
     div[data-testid="stMetricValue"] { font-size: 1.6rem; font-weight: 800; color: #1e3a8a; }
     .stNumberInput { margin-bottom: 5px; }
     .roof-warning { color: #b91c1c; font-weight: bold; background-color: #fee2e2; padding: 15px; border-radius: 8px; border: 1px solid #f87171; margin-bottom: 20px; }
+    .dim-label { font-size: 0.9rem; color: #64748b; font-weight: bold; }
     </style>
     """, unsafe_allow_html=True)
 
@@ -36,7 +37,7 @@ with st.sidebar:
     rate_steel = st.number_input("Steel (per kg) ₹", value=78)
     rate_labor = st.number_input("Labor & Shuttering (per m³ concrete) ₹", value=4500)
 
-# --- ENGINE: CAPACITY CALCULATIONS ---
+# --- ENGINE: CALCULATIONS ---
 lpcd_val = {"Residential (Apartments)": 135, "Office/Commercial": 45, "Hotel": 180, "Educational": 45}[b_type]
 total_dom_req = occupants * lpcd_val * 2 
 
@@ -64,6 +65,13 @@ ug_combined_liters = ug_dom_liters + ug_fire_liters
 rwh_liters = max(((catchment * (rainfall/1000) * 0.8 * 1000) * 0.05), (catchment * 20))
 total_roof_mt = (oh_dom_liters + oh_fire_liters) / 1000
 
+# Helper function for Dimensions
+def get_dims_str(liters, d):
+    if liters <= 0: return "N/A"
+    m3 = liters / 1000
+    side = math.sqrt(m3 / d)
+    return f"{side:.2f}m x {side:.2f}m x {d}m"
+
 # --- ENGINE: BOQ CALCULATIONS ---
 def calculate_boq(liters, depth, wall_thickness=0.2):
     if liters <= 0: return 0.0, 0.0, 0.0, 0.0, 0.0
@@ -74,12 +82,10 @@ def calculate_boq(liters, depth, wall_thickness=0.2):
     total_conc = (area_br + area_w) * wall_thickness
     return total_conc, total_conc*8.5, total_conc*0.45, total_conc*0.90, total_conc*105
 
-# Pre-calculate all BOQs
 ug_q = calculate_boq(ug_combined_liters, 2.5, 0.20)
 ohd_q = calculate_boq(oh_dom_liters, 1.5, 0.15)
 ohf_q = calculate_boq(oh_fire_liters, 1.5, 0.15)
 
-# Total Material Quantities
 g_cem = ug_q[1] + ohd_q[1] + ohf_q[1]
 g_sand = ug_q[2] + ohd_q[2] + ohf_q[2]
 g_agg = ug_q[3] + ohd_q[3] + ohf_q[3]
@@ -91,24 +97,35 @@ tab1, tab2 = st.tabs(["📊 Capacity & Weight", "💰 BOQ & Cost Estimation"])
 
 with tab1:
     if total_roof_mt > 15:
-        st.markdown(f"<div class='roof-warning'>⚠️ HIGH ROOF LOAD: {total_roof_mt:.2f} MT. Check structural design.</div>", unsafe_allow_html=True)
+        st.markdown(f"<div class='roof-warning'>⚠️ HIGH ROOF LOAD: {total_roof_mt:.2f} MT. Check structural joints.</div>", unsafe_allow_html=True)
     
-    st.subheader("Final Capacities")
-    colA, colB, colC = st.columns(3)
-    colA.metric("OH Domestic", f"{math.ceil(oh_dom_liters)} L", f"{oh_dom_liters/1000:.1f} MT")
-    colB.metric("OH Fire", f"{math.ceil(oh_fire_liters)} L", f"{oh_fire_liters/1000:.1f} MT")
-    colC.metric("UG Combined", f"{math.ceil(ug_combined_liters)} L", f"{ug_combined_liters/1000:.1f} MT")
+    st.subheader("Final Capacities & Dimensions")
+    colA, colB, colC, colD = st.columns(4)
+    
+    with colA:
+        st.metric("OH Domestic", f"{math.ceil(oh_dom_liters)} L", f"{oh_dom_liters/1000:.1f} MT")
+        st.markdown(f"<span class='dim-label'>Size (LxBxH):</span><br>`{get_dims_str(oh_dom_liters, 1.5)}`", unsafe_allow_html=True)
+        
+    with colB:
+        st.metric("OH Fire", f"{math.ceil(oh_fire_liters)} L", f"{oh_fire_liters/1000:.1f} MT")
+        st.markdown(f"<span class='dim-label'>Size (LxBxH):</span><br>`{get_dims_str(oh_fire_liters, 1.5)}`", unsafe_allow_html=True)
+        
+    with colC:
+        st.metric("UG Combined", f"{math.ceil(ug_combined_liters)} L", f"{ug_combined_liters/1000:.1f} MT")
+        st.markdown(f"<span class='dim-label'>Size (LxBxH):</span><br>`{get_dims_str(ug_combined_liters, 2.5)}`", unsafe_allow_html=True)
+
+    with colD:
+        st.metric("Portable RWH", f"{math.ceil(rwh_liters)} L", f"{rwh_liters/1000:.1f} MT")
+        st.markdown(f"<span class='dim-label'>Type:</span><br>Portable Poly / PVC", unsafe_allow_html=True)
     
     st.divider()
-    st.info(f"⚓ **Suction Tip:** Place Domestic Suction at **{((ug_fire_liters/ug_combined_liters)*2.5)+0.2:.2f}m** height in the UG Tank.")
+    fire_depth = (ug_fire_liters / ug_combined_liters) * 2.5 if ug_combined_liters > 0 else 0
+    st.info(f"⚓ **Suction Guide:** Place Domestic Suction at **{fire_depth + 0.2:.2f}m** height in the UG Tank to lock the Fire Reserve.")
 
 with tab2:
     st.subheader("Bill of Quantities (RCC M25 Grade)")
-    
-    # NEW SELECTOR INSIDE THE TAB
     view_mode = st.selectbox("Select View Mode:", ["Total Project", "Domestic OH Tank", "Fire Fighting OH Tank", "Main UG Combined Tank"])
     
-    # Logic to switch data based on selection
     if view_mode == "Total Project":
         c, s, a, stl, conc = g_cem, g_sand, g_agg, g_steel, g_conc
     elif view_mode == "Domestic OH Tank":
@@ -118,13 +135,12 @@ with tab2:
     else: # Main UG
         conc, c, s, a, stl = ug_q
 
-    # Calculate current selection cost
     cost_cem = c * rate_cement
     cost_sand = s * rate_sand
     cost_agg = a * rate_aggregate
     cost_steel = stl * rate_steel
     cost_lab = conc * rate_labor
-    selection_total = cost_cem + cost_sand + cost_agg + cost_steel + cost_lab
+    sel_total = cost_cem + cost_sand + cost_agg + cost_steel + cost_lab
 
     col_t1, col_t2 = st.columns([2, 1])
     with col_t1:
@@ -135,11 +151,4 @@ with tab2:
             "Estimate (₹)": [f"{int(cost_cem):,}", f"{int(cost_sand):,}", f"{int(cost_agg):,}", f"{int(cost_steel):,}", f"{int(cost_lab):,}"]
         })
     with col_t2:
-        st.metric(f"{view_mode} Cost", f"₹ {math.ceil(selection_total):,}")
-        if view_mode != "Total Project":
-            st.write("---")
-            grand_total = (g_cem*rate_cement) + (g_sand*rate_sand) + (g_agg*rate_aggregate) + (g_steel*rate_steel) + (g_conc*rate_labor)
-            st.metric("GRAND TOTAL (All Tanks)", f"₹ {math.ceil(grand_total):,}")
-
-st.divider()
-st.download_button("💾 Download Report", f"Project: {b_type}\nTotal Cost: ₹{int((g_cem*rate_cement)+(g_sand*rate_sand)+(g_agg*rate_aggregate)+(g_steel*rate_steel)+(g_conc*rate_labor))}", "Report.txt")
+        st.metric(f"{view_mode}
